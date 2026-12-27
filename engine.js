@@ -74,6 +74,28 @@
     return { porCartao, total: soma(Object.values(porCartao)) };
   }
 
+  // Contas e entradas que ainda vêm, em ordem, com o dinheiro que sobra depois de cada uma.
+  // No mesmo dia, entra primeiro o dinheiro e as contas menores são pagas antes dos cartões.
+  function linhaDoTempo(s, hojeISO) {
+    const h = hojeISO.slice(0, 7), d0 = +hojeISO.slice(8), memo = {}, ev = [], c0 = calcular(s, h, memo);
+    if (!c0) return [];
+    let saldo = c0.atual;
+    [h, somaMes(h, 1)].forEach((ym, i) => {
+      const c = calcular(s, ym, memo); if (!c) return;
+      const n = diasNoMes(ym), dia = x => Math.min(x.dia || n, n);
+      if (i) saldo = r2(saldo + soma(c.entradas.filter(x => x.status === 'Entrada' && !x.sobra).map(x => x.v)) - c.pago);
+      c.entradas.forEach(x => { if (x.status === 'Entrada futura' && x.v && !(i && x.sobra)) ev.push({ t: 'entradas', ym, dia: i ? dia(x) : Math.max(d0, dia(x)), x, p: 0 }); });
+      c.gastos.forEach(x => { if ((x.status === 'Pendente' || x.status === 'Agendado') && x.v) ev.push({ t: 'gastos', ym, dia: i ? dia(x) : Math.max(d0, dia(x)), atrasado: !i && dia(x) < d0, x, p: x.auto ? 2 : 1 }); });
+    });
+    ev.sort((a, b) => (a.ym < b.ym ? -1 : a.ym > b.ym ? 1 : 0) || a.dia - b.dia || a.p - b.p || a.x.v - b.x.v);
+    ev.forEach(e => {
+      if (e.t === 'entradas') saldo = r2(saldo + e.x.v);
+      else { saldo = r2(saldo - e.x.v); e.falta = saldo < 0 ? r2(Math.min(e.x.v, -saldo)) : 0; }
+      e.saldo = saldo;
+    });
+    return ev;
+  }
+
   // "12,50 + 8" vira 20.5. Devolve null se não der pra entender.
   function lerValor(t) {
     t = String(t || '').replace(/R\$|\s/g, '').replace(/−/g, '-');
@@ -88,6 +110,6 @@
     }
     return r2(tot);
   }
-  const api = { r2, somaMes, diasNoMes, fatura, calcular, devendo, lerValor, soma };
+  const api = { r2, somaMes, diasNoMes, fatura, calcular, devendo, linhaDoTempo, lerValor, soma };
   if (typeof module !== 'undefined') module.exports = api; else g.Motor = api;
 })(this);

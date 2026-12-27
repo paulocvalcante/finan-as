@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
 <title>Finanças</title>
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#f2f3f6">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Finanças">
@@ -18,9 +18,8 @@
 </head>
 <body>
 <main id="tela" tabindex="-1"></main>
-<button id="novo" class="fab" data-a="novo" aria-label="Novo lançamento" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 <nav id="abas" aria-label="Seções" hidden></nav>
-<dialog id="folha"></dialog>
+<dialog id="folha" tabindex="-1"></dialog>
 <div id="aviso" role="status" aria-live="polite"></div>
 <input type="file" id="arquivo" accept=".json,application/json" hidden>
 <script src="engine.js"></script>
