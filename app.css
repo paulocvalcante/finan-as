@@ -116,3 +116,5 @@ label.campo{display:block;font-size:14px;font-weight:600;color:var(--fraca);marg
 #aviso.v{display:flex}#aviso button{font-weight:700;text-decoration:underline;min-height:48px;padding-left:16px}
 .inicio{min-height:100vh;padding:calc(110px + env(safe-area-inset-top)) 24px 40px;margin-bottom:-170px}
 .inicio h1{font-size:36px;margin-bottom:14px;max-width:12ch}.inicio p{max-width:34ch;margin-bottom:18px;color:var(--fraca)}
+.passos{padding:14px 0 6px 22px}.passos li{padding:6px 0 6px 4px}.passos a{font-weight:600;color:var(--tinta)}
+.bt:disabled{opacity:.55}

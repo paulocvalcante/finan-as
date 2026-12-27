@@ -27,14 +27,14 @@ const gravar = pares => new Promise((ok, no) => {
   t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error);
 });
 
-let E = null, ARQ = [], INFO = {}, memo = {};
+let E = null, ARQ = [], INFO = {}, memo = {}, S = null; // S: ligação com o GitHub
 const U = { aba: 'mes', ym: hojeYM(), tipo: 'gastos', filtro: 'Todos', cat: null, busca: '', sub: null };
 const calc = ym => M.calcular(E, ym, memo);
 const listaMeses = () => Object.keys(E.meses).sort();
 async function salvar(msg, desfaz) {
-  memo = {}; INFO.mudou = true;
+  memo = {}; INFO.mudou = true; sujar();
   desenhar();
-  try { await gravar({ estado: E, info: INFO }); if (msg) avisar(msg, desfaz); }
+  try { await gravar({ estado: E, info: INFO, sync: S }); if (msg) avisar(msg, desfaz); }
   catch (e) { avisar('Não deu pra salvar. Faça um backup agora e confira o espaço do celular.'); }
 }
 let tAviso, fDesfaz;
@@ -58,7 +58,7 @@ function desenhar(topo) {
   if (tem && U.aba === 'mes' && !U.sub) ligarGrafico();
   scrollTo(0, topo ? 0 : y);
 }
-const tInicio = () => `<div class="inicio"><h1>Suas finanças, só no seu celular</h1><p>Escolha o arquivo com os dados da planilha. Nada do que você colocar aqui sai do aparelho.</p><button class="bt" data-a="importar">Escolher arquivo de dados</button><button class="bt leve" data-a="zero">Começar do zero</button></div>`;
+const tInicio = () => `<div class="inicio"><h1>Suas finanças, só suas</h1><p>Escolha um arquivo de dados ou traga a cópia que você já salva no GitHub.</p><button class="bt" data-a="importar">Escolher arquivo de dados</button><button class="bt leve" data-a="conectar">Trazer do GitHub</button><button class="bt leve" data-a="zero">Começar do zero</button></div>`;
 
 function navMes() {
   const l = listaMeses(), ult = l[l.length - 1], ant = [...l].reverse().find(x => x < U.ym), px = l.find(x => x > U.ym);
@@ -82,12 +82,12 @@ const semDia = c => c.gastos.length && c.gastos.filter(g => !g.dia).length > c.g
 function tMes() {
   if (!E.meses[U.ym]) return `<div class="mar" style="padding-bottom:20px">${listaMeses().length ? navMes() : ''}<div class="lido"><h1>${mesAno(U.ym)}</h1><p>Esse mês ainda não existe.</p></div></div><div class="p"><button class="bt" data-a="criarEste">Criar ${nomeMes(U.ym)}</button></div>`;
   const c = calc(U.ym), cats = Object.entries(c.cats).map(([k, v]) => [k, v, v.pago + v.previsto]).filter(x => x[2]).sort((a, b) => b[2] - a[2]), mx = cats.length ? cats[0][2] : 1, nb = c.nubank;
-  const lembra = INFO.mudou && (!INFO.backup || Date.now() - INFO.backup > 7 * 864e5);
+  const lembra = !S && INFO.mudou && (!INFO.backup || Date.now() - INFO.backup > 7 * 864e5);
   return `<div class="mar">${navMes()}<div class="lido"><p id="rot">Saldo no fim do mês</p><strong id="val" class="${c.futuro < 0 ? 'ruim' : ''}">${din(c.futuro)}</strong></div><p class="frase">${frase(c)}</p>
   ${semDia(c) ? '<p class="p" style="padding-bottom:22px">Os gastos deste mês não têm dia na planilha, então não há gráfico.</p>' : '<svg id="graf" class="graf" height="190" role="img" aria-label="Saldo dia a dia. Arraste para ver cada dia."></svg>'}</div>
   <div class="duplo"><div><small>Tenho agora</small><b class="${c.atual < 0 ? 'ruim' : ''}">${din(c.atual)}</b></div><div><small>Falta pagar</small><b>${din(c.pendente)}</b></div></div>
   <div class="duplo"><div><small>Já entrou</small><b>${din(c.entrou)}</b><small>${c.entra ? 'Ainda entra ' + din(c.entra) : 'Nada pendente'}</small></div><div><small>Já paguei</small><b>${din(c.pago)}</b><small>${c.gastos.length} gastos no mês</small></div></div>
-  ${lembra ? `<div class="nota"><span>Tem mudança sem backup. Guarde uma cópia no app Arquivos.</span><button data-a="backup">Fazer backup</button></div>` : ''}
+  ${S && S.erro && S.erro !== 'rede' ? `<div class="nota"><span>${ERROS[S.erro]}</span><button data-a="subSync">Resolver</button></div>` : ''}${lembra ? `<div class="nota"><span>Tem mudança sem backup. Guarde uma cópia no app Arquivos.</span><button data-a="backup">Fazer backup</button></div>` : ''}
   ${nb ? `<section><h2>Nubank do mês</h2><dl class="conta"><div><dt>Fatura de ${nomeMes(M.somaMes(U.ym, 1))}</dt><dd>${din(nb.fatura)}</dd></div><div><dt>Cabe no mês</dt><dd>${din(nb.cabe)}</dd></div><div><dt>${E.meses[U.ym].nubankPago != null ? 'Você definiu pagar' : 'Pagando o que cabe'}</dt><dd>${din(nb.paga)}</dd></div><div><dt>Passa pro mês seguinte</dt><dd class="${nb.vai > 0 ? 'ruim' : 'bom'}">${din(nb.vai)}</dd></div></dl>${nb.vai > 0 ? '<p class="dica" style="padding-top:10px">Pagar só parte da fatura gera juros, que não estão nessa conta. O valor certo aparece no app do Nubank.</p>' : ''}<button class="bt leve" data-a="nubank">Definir quanto vou pagar</button></section>` : ''}
   ${cats.length ? `<section><h2>Pra onde vai</h2><div class="legenda"><span>Pago</span><span>Previsto</span></div>${cats.map(([k, v, t]) => `<button class="cat" data-a="cat" data-v="${esc(k)}"><div><span>${esc(k)}</span><b>${din(t)}</b></div><div class="barra"><i style="width:${v.pago / mx * 100}%"></i><i style="width:${v.previsto / mx * 100}%"></i></div></button>`).join('')}</section>` : ''}
   ${c.gastos.some(g => g.status === 'Pendente' || g.status === 'Agendado') ? `<section><h2>Próximos a pagar</h2><ul class="lista">${c.gastos.filter(g => (g.status === 'Pendente' || g.status === 'Agendado') && (g.v || g.valor == null && !g.obs)).filter(g => g.v).sort((a, b) => (a.dia || 32) - (b.dia || 32)).slice(0, 6).map(g => linha(g, 'gastos', true)).join('')}</ul></section>` : ''}`;
@@ -189,12 +189,21 @@ function tMais() {
   ${it('subCaixinha', 'Caixinha', cg ? din(cg.valor) + ' guardados' : 'Registre quanto você tem guardado')}
   ${it('modelo', 'Modelo do mês', 'O que entra sozinho quando você cria um mês')}
   ${ARQ.length ? it('subPlanilha', 'Planilha original', `As ${ARQ.length} abas, como estavam no Excel`) : ''}
+  ${it('subSync', 'Salvar no GitHub', S ? estadoSync() : 'Cópia automática e criptografada, para usar também no PC')}
   ${it('backup', 'Fazer backup', INFO.backup ? 'Último em ' + new Date(INFO.backup).toLocaleDateString('pt-BR') : 'Você ainda não fez nenhum')}
   ${it('importar', 'Importar arquivo', 'Troca os dados do app pelos do arquivo')}
-  </ul><p class="dica" style="padding:22px 0">Seus dados ficam só neste celular. Se apagar o app da Tela de Início sem backup, eles somem.</p><button class="bt perigo" data-a="apagar">Apagar tudo deste celular</button></div>`;
+  </ul><p class="dica" style="padding:22px 0">${S ? 'Seus dados ficam neste aparelho e, criptografados, no seu GitHub.' : 'Seus dados ficam só neste celular. Se apagar o app da Tela de Início sem backup, eles somem.'}</p><button class="bt perigo" data-a="apagar">Apagar tudo deste celular</button></div>`;
 }
 const volta = t => `<header class="topo" style="justify-content:flex-start"><button data-a="volta" aria-label="Voltar" style="width:44px;height:44px;margin-left:-12px">${ic('M15 5l-7 7 7 7').replace('<svg', '<svg width="26"')}</button><h1>${esc(t)}</h1></header>`;
 const SUB = {
+  sync() {
+    if (!S) return volta('Salvar no GitHub') + `<div class="p"><p>A cada lançamento, o app envia uma cópia para o seu repositório. Ela vai criptografada, porque o repositório é público.</p>
+    <ol class="passos"><li>Abra a <a href="${LINK_TOKEN}" target="_blank" rel="noopener">criação de token do GitHub</a>.</li><li>Em <b>Repository access</b>, escolha <b>Only select repositories</b> e marque só o <b>finan-as</b>.</li><li>Em <b>Permissions</b>, deixe <b>Contents</b> como <b>Read and write</b>.</li><li>Gere o token, copie e cole aqui.</li></ol><button class="bt" data-a="conectar">Colar o token</button></div>`;
+    return volta('Salvar no GitHub') + `<div class="p"><dl class="conta"><div><dt>Situação</dt><dd class="${S.erro ? 'ruim' : 'bom'}">${S.erro ? 'Não salvou' : S.sujo ? 'Enviando' : 'Tudo salvo'}</dd></div><div><dt>Última cópia</dt><dd>${S.quando ? quandoTxt(S.quando) : 'Nenhuma'}</dd></div></dl>${S.erro ? `<p class="ruim" style="padding-top:12px">${ERROS[S.erro]}</p>` : ''}
+    <button class="bt" data-a="sincAgora">Salvar agora</button>${S.erro === 'token' || S.erro === 'permissao' ? '<button class="bt leve" data-a="conectar">Trocar o token</button>' : ''}</div>
+    <section><h2>Sua chave</h2><p class="dica">Só ela abre a cópia do GitHub. Guarde no app Senhas: sem ela, não dá para recuperar os dados em outro aparelho.</p><button class="bt leve" data-a="copiarChave">Copiar chave</button></section>
+    <section><h2>Usar no PC</h2><p class="dica">Abra o mesmo endereço no computador, escolha Trazer do GitHub e cole o token e a chave.</p><button class="bt perigo" data-a="desligar">Parar de salvar no GitHub</button></section>`;
+  },
   caixinha() {
     const l = E.caixinha, v = l.length ? l[l.length - 1].valor : 0, d = M.devendo(E, hojeYM()).total, p = d > 0 ? Math.min(100, v / d * 100) : 100;
     return volta('Caixinha') + `<div class="p"><dl class="conta"><div><dt>Guardado hoje</dt><dd class="bom">${din(v)}</dd></div><div><dt>Falta pagar nos cartões</dt><dd>${din(d)}</dd></div><div><dt>Falta juntar pra quitar</dt><dd>${din(Math.max(0, M.r2(d - v)))}</dd></div></dl><div class="barra" style="height:12px;border-radius:6px;margin-top:16px"><i style="width:${p}%"></i></div><p class="dica" style="padding-top:6px">${NF.format(p)}% do valor dos cartões</p><button class="bt" data-a="guardar">Registrar saldo</button></div><section><h2>Registros</h2><ul class="lista">${l.map((x, i) => `<li><button class="item" data-a="guardar" data-v="${x.id}"><span><em>${x.data.split('-').reverse().join('/')}</em></span><b>${din(x.valor)}</b></button></li>`).reverse().join('')}</ul></section>`;
@@ -285,6 +294,73 @@ function formCompra(id) {
 }
 const confirma = (t, txt, botao, f) => abre(t, `<p>${txt}</p>`, f, '', botao);
 
+/* ---------- cópia no GitHub ---------- */
+const LINK_TOKEN = 'https://github.com/settings/personal-access-tokens/new?name=App%20Financas&description=Salvar%20os%20dados%20criptografados%20do%20app&expires_in=365&contents=write';
+const ERROS = {
+  rede: 'Sem internet. O app envia sozinho quando ela voltar.', token: 'O token venceu ou foi cancelado. Crie outro e cole no app.',
+  permissao: 'O token não pode gravar no finan-as. Confira se Contents está como Read and write.', limite: 'O GitHub pediu para esperar. O app tenta de novo mais tarde.',
+  github: 'O GitHub não respondeu direito. O app tenta de novo mais tarde.', chave: 'A chave não abre a cópia que está no GitHub. Confira se copiou a chave inteira.'
+};
+const quandoTxt = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const estadoSync = () => S.erro ? ERROS[S.erro] : S.sujo ? 'Enviando a última mudança' : S.quando ? 'Salvo em ' + quandoTxt(S.quando) : 'Conectado';
+let rev = 0, tSync, rodando = null, perguntando = false;
+function sujar() { rev++; if (S) { S.sujo = true; clearTimeout(tSync); tSync = setTimeout(sincronizar, 2500); } }
+const pintaSync = () => { if (E && !folha.open && (U.aba === 'mais' || (U.aba === 'mes' && !U.sub))) desenhar(); };
+function sincronizar() { return rodando || (rodando = passo(0).finally(() => { rodando = null; })); }
+async function passo(vez) {
+  if (!S || perguntando) return;
+  clearTimeout(tSync); const cfg = S, antes = S.erro + '|' + S.sujo + '|' + S.quando;
+  try {
+    const r = await Nuvem.buscar(cfg.token);
+    if (S !== cfg) return;
+    // n só cresce. Se vier um número antigo, é resposta atrasada do GitHub.
+    const nova = r && r.sha !== S.sha && r.n > S.n;
+    if (nova) {
+      const d = await Nuvem.abrir(r.pacote, S.chave);
+      if (!valido(d)) throw Object.assign(new Error(), { tipo: 'github' });
+      if (S !== cfg) return;
+      if (E && S.sujo) return perguntar(r, d);
+      if (folha.open) { tSync = setTimeout(sincronizar, 4000); return; }
+      await receber(r, d);
+    } else if (S.sujo && E) await mandar(r ? (r.n >= S.n ? r.sha : S.sha) : undefined, Math.max(S.n, r ? r.n : 0) + 1);
+    else S.erro = null;
+  } catch (e) {
+    if (S !== cfg) return;
+    if (e.tipo === 'mudou' && vez < 2) return passo(vez + 1);
+    S.erro = ERROS[e.tipo] ? e.tipo : 'github';
+  }
+  if (S !== cfg) return;
+  await gravar({ sync: S }); if (antes !== S.erro + '|' + S.sujo + '|' + S.quando) pintaSync();
+}
+async function mandar(sha, n) {
+  const r0 = rev, cfg = S, txt = await Nuvem.fechar({ app: 'financas', v: 1, exportado: hojeISO(), estado: E, arquivo: ARQ }, S.chave, n);
+  const novo = await Nuvem.enviar(cfg.token, txt, sha);
+  Object.assign(cfg, { sha: novo, n, quando: Date.now(), erro: null });
+  if (rev === r0) { cfg.sujo = false; INFO.mudou = false; } else tSync = setTimeout(sincronizar, 1500);
+}
+async function receber(r, d) {
+  const vazio = !E; E = d.estado; ARQ = Array.isArray(d.arquivo) ? d.arquivo : []; memo = {}; INFO.mudou = false; fDesfaz = null;
+  Object.assign(S, { sha: r.sha, n: r.n, quando: Date.now(), erro: null, sujo: false });
+  if (vazio || (U.ym !== 'modelo' && !E.meses[U.ym])) U.ym = E.meses[hojeYM()] ? hojeYM() : listaMeses().pop() || hojeYM();
+  if (vazio) { U.aba = 'mes'; U.sub = null; }
+  await gravar({ estado: E, arquivo: ARQ, info: INFO, sync: S }); desenhar(vazio); avisar('Dados atualizados do GitHub.');
+}
+function perguntar(r, d) {
+  if (folha.open) { tSync = setTimeout(sincronizar, 4000); return; }
+  perguntando = true;
+  folha.innerHTML = `<div class="dentro"><h2>Qual versão vale?</h2><p style="padding-top:10px">Os dados mudaram aqui e em outro aparelho. A versão que você não escolher deixa de valer.</p><button class="bt" data-r="aqui">Ficar com a deste aparelho</button><button class="bt leve" data-r="git">Usar a do GitHub</button><button class="bt leve" data-r="">Decidir depois</button></div>`;
+  folha.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => {
+    const q = b.dataset.r; perguntando = false; folha.close(); if (!q || !S) return;
+    if (q === 'git') return receber(r, d);
+    try { await mandar(r.sha, r.n + 1); avisar('A versão deste aparelho foi salva.'); } catch (e) { if (e.tipo === 'mudou') { sincronizar(); return; } S.erro = ERROS[e.tipo] ? e.tipo : 'github'; }
+    await gravar({ sync: S }); pintaSync();
+  });
+  folha.showModal();
+}
+folha.addEventListener('close', () => { perguntando = false; });
+document.addEventListener('visibilitychange', () => { if (S) sincronizar(); });
+addEventListener('online', () => { if (S) sincronizar(); });
+
 /* ---------- backup ---------- */
 async function backup() {
   const txt = JSON.stringify({ app: 'financas', v: 1, exportado: hojeISO(), estado: E, arquivo: ARQ }), nome = `financas-backup-${hojeISO()}.json`;
@@ -305,12 +381,28 @@ async function importar(file) {
   let d; try { d = JSON.parse(await file.text()); } catch (e) { }
   if (!d || !valido(d)) return avisar('Esse arquivo não é um backup do app. Escolha o .json de dados.');
   const poe = async () => {
-    E = d.estado; ARQ = Array.isArray(d.arquivo) ? d.arquivo : []; memo = {}; INFO = { backup: Date.now(), mudou: false };
+    E = d.estado; ARQ = Array.isArray(d.arquivo) ? d.arquivo : []; memo = {}; INFO = { backup: Date.now(), mudou: false }; sujar();
     Object.assign(U, { aba: 'mes', sub: null, ym: E.meses[hojeYM()] ? hojeYM() : listaMeses().pop() || hojeYM() });
-    try { await gravar({ estado: E, arquivo: ARQ, info: INFO }); if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); desenhar(true); avisar(`Pronto: ${listaMeses().length} meses importados.`); }
+    try { await gravar({ estado: E, arquivo: ARQ, info: INFO, sync: S }); if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); desenhar(true); avisar(`Pronto: ${listaMeses().length} meses importados.`); }
     catch (e) { desenhar(true); avisar('Os dados abriram, mas não foram salvos. Confira o espaço do celular.'); }
   };
   if (E) confirma('Trocar os dados?', 'Tudo que está no app sai e entra o conteúdo do arquivo. Se tiver mudança nova, faça um backup antes.', 'Trocar dados', poe); else poe();
+}
+
+async function ligar(token, ch, troca) {
+  const b = folha.querySelector('.bt'); b.disabled = true; b.textContent = 'Conectando…'; erro('');
+  const falhou = t => { if (!folha.open) return avisar(t); erro(t); b.disabled = false; b.textContent = 'Conectar'; };
+  try {
+    if (troca) { S.token = token; S.erro = null; S.sujo = true; folha.close(); await sincronizar(); return avisar(S.erro ? ERROS[S.erro] : 'Token trocado e dados salvos.'); }
+    const r = await Nuvem.buscar(token);
+    if (r && !ch) return falhou('Já existe uma cópia no GitHub. Cole também a chave que está no outro aparelho.');
+    if (!r && !E) return falhou('Ainda não há cópia no GitHub. Comece pelo arquivo de dados.');
+    let d = null; if (r) { d = await Nuvem.abrir(r.pacote, ch); if (!valido(d)) return falhou(ERROS.github); }
+    const cfg = { token, chave: ch || Nuvem.novaChave(), sha: null, n: 0, sujo: !!E, erro: null, quando: null };
+    if (r) { S = cfg; await gravar({ sync: S }); folha.close(); if (E) perguntar(r, d); else await receber(r, d); return; }
+    S = cfg; try { await mandar(undefined, 1); } catch (e) { S = null; throw e; }
+    await gravar({ sync: S, info: INFO }); folha.close(); U.aba = 'mais'; U.sub = 'sync'; desenhar(true); avisar('Conectado. Agora copie sua chave e guarde.');
+  } catch (e) { falhou(ERROS[e.tipo] || ERROS.github); }
 }
 
 /* ---------- toques ---------- */
@@ -358,9 +450,22 @@ const A = {
       E.caixinha.sort((a, c) => a.data < c.data ? -1 : a.data > c.data ? 1 : 0); salvar('Saldo registrado.', voltar(f));
     });
   },
+  subSync() { U.aba = 'mais'; U.sub = 'sync'; desenhar(true); },
+  sincAgora() { S.sujo = true; sincronizar().then(() => { if (S) avisar(S.erro ? ERROS[S.erro] : 'Salvo no GitHub.'); }); },
+  async copiarChave() { try { await navigator.clipboard.writeText(S.chave); avisar('Chave copiada. Guarde no app Senhas.'); } catch (e) { abre('Sua chave', campo('Copie e guarde', inp('k', S.chave, 'readonly')), () => { }, '', 'Fechar'); } },
+  desligar() { confirma('Parar de salvar no GitHub?', 'O app esquece o token e a chave. A última cópia continua no GitHub. Copie a chave antes, se quiser abrir essa cópia depois.', 'Parar de salvar', async () => { S = null; await gravar({ sync: null }); desenhar(true); avisar('O app não salva mais no GitHub.'); }); },
+  conectar() {
+    const troca = !!S;
+    abre(troca ? 'Trocar o token' : 'Conectar ao GitHub', campo('Token do GitHub', inp('token', '', 'type="password" placeholder="github_pat_…" autocapitalize="off" spellcheck="false"')) + (troca ? '' : campo('Chave (só se já usa em outro aparelho)', inp('chave', '', 'autocapitalize="off" autocorrect="off" spellcheck="false"'))) + '<p class="dica" style="padding-top:10px">Os dois ficam guardados só neste aparelho.</p>', d => {
+      const token = d.token.trim(), ch = (d.chave || '').trim();
+      if (!/^(github_pat_|ghp_)\w{20,}$/.test(token)) return erro('Isso não parece um token do GitHub. Ele começa com github_pat_.');
+      if (ch && !Nuvem.chaveOk(ch)) return erro('A chave tem 43 letras e números. Confira se copiou inteira.');
+      ligar(token, ch, troca); return false;
+    }, '', 'Conectar');
+  },
   backup, importar() { $('#arquivo').value = ''; $('#arquivo').click(); },
   zero() { const v = {}; ['Nubank', 'Itaú', 'Mercado Pago'].forEach(k => v[k] = {}); E = { meses: { [hojeYM()]: { entradas: [], gastos: [] } }, modelo: { entradas: [{ id: uid(), dia: 1, desc: 'Sobra', valor: null, status: 'Entrada', sobra: true, auto: 'sobra' }], gastos: [] }, cartoes: { ordem: Object.keys(v), faturas: v, compras: [] }, caixinha: [] }; U.ym = hojeYM(); salvar('Pronto. Toque no + para lançar.'); },
-  apagar() { confirma('Apagar tudo?', 'Todos os meses, cartões e registros saem deste celular. Sem um backup, não tem volta.', 'Apagar tudo', async () => { E = null; ARQ = []; INFO = {}; U.aba = 'mes'; await gravar({ estado: null, arquivo: [], info: {} }); desenhar(true); avisar('Tudo apagado deste celular.'); }); },
+  apagar() { confirma('Apagar tudo?', 'Todos os meses, cartões e registros saem deste celular. Sem um backup, não tem volta.', 'Apagar tudo', async () => { E = null; S = null; ARQ = []; INFO = {}; U.aba = 'mes'; await gravar({ estado: null, arquivo: [], info: {}, sync: null }); desenhar(true); avisar('Tudo apagado deste celular.'); }); },
   desfazer() { const f = fDesfaz; $('#aviso').className = ''; if (f) f(); }
 };
 document.addEventListener('click', e => { if (e.target === folha) return folha.close(); const b = e.target.closest('[data-a]'); if (b && A[b.dataset.a]) A[b.dataset.a](b); });
@@ -370,9 +475,14 @@ folha.addEventListener('submit', e => { e.preventDefault(); if (aoSalvar(Object.
 $('#arquivo').addEventListener('change', e => e.target.files[0] && importar(e.target.files[0]));
 let larg = innerWidth; addEventListener('resize', () => { if (innerWidth !== larg) { larg = innerWidth; if (E && U.aba === 'mes' && !U.sub) ligarGrafico(); } });
 (async () => {
-  try { await abrir(); E = await ler('estado') || null; ARQ = await ler('arquivo') || []; INFO = await ler('info') || {}; }
+  try { await abrir(); E = await ler('estado') || null; ARQ = await ler('arquivo') || []; INFO = await ler('info') || {}; S = await ler('sync') || null; }
   catch (e) { desenhar(); return avisar('O navegador bloqueou o armazenamento. Saia do modo privado e abra de novo.'); }
   if (E && !E.meses[U.ym]) U.ym = listaMeses().pop() || U.ym;
   desenhar(true);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+  if (S) sincronizar();
+  if ('serviceWorker' in navigator) {
+    const tinha = !!navigator.serviceWorker.controller; let foi = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinha && !foi && !folha.open) { foi = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js').catch(() => { });
+  }
 })();
