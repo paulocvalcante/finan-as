@@ -1,0 +1,4 @@
+# Nunca suba seus dados
+*dados*.json
+*backup*.json
+*.xls*
